@@ -1,0 +1,55 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Control Hub</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:520px;min-height:100vh;padding:20px 16px 110px;font-family:system-ui,sans-serif;color:#eef0ff;background:radial-gradient(circle at 0 0,#3b1d8a 0,transparent 45%),radial-gradient(circle at 100% 30%,#0b5e6e 0,transparent 40%),#0b0e1f}
+h1{margin:0;font-size:26px}small{color:#9aa3c7}
+.card{background:#ffffff0f;border:1px solid #ffffff1f;border-radius:22px;padding:16px;margin-top:12px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.grid .card{margin:0}.grid b{display:block;font-size:30px}
+button,input,textarea{font:inherit;width:100%;border-radius:14px;border:1px solid #ffffff26;background:#0006;color:inherit;padding:13px;margin-top:8px}
+.go{border:0;background:linear-gradient(120deg,#7c5cff,#19c6b0);font-weight:700}
+.chips{display:flex;gap:8px;margin:14px 0}.chips button,nav button{margin:0}.on{background:#7c5cff;border-color:#7c5cff}
+input[type=checkbox]{width:22px;height:22px;vertical-align:middle}
+.bars{display:flex;align-items:flex-end;gap:8px;height:130px}.bars div{flex:1;text-align:center;font-size:11px}.bars i{display:block;border-radius:8px 8px 2px 2px;background:linear-gradient(#19c6b0,#7c5cff)}
+nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:496px;margin:auto;display:flex;gap:8px;padding:8px;border-radius:22px;background:#151a33;border:1px solid #ffffff1f}
+[hidden]{display:none!important}
+</style></head><body>
+<h1>Control Hub</h1><small id="who">Your apps, one place</small>
+<button class="go" id="login">Sign in with Google</button>
+<main id="app" hidden>
+<div class="chips" id="apps"></div>
+<section id="stats"><div class="grid" id="cards"></div><div class="card">Views, last 7 days<div class="bars" id="bars"></div></div></section>
+<section id="ads" hidden><div class="card"><label><input type="checkbox" id="enabled"> Ads on</label><input id="smartlink" placeholder="Smart Link (https://...)"><small>Seconds between ads</small><input id="gap" type="number" min="0"><textarea id="banner" placeholder="Banner code"></textarea><input id="height" type="number" placeholder="Banner height"><button class="go save">Save ads</button></div></section>
+<section id="update" hidden><div class="card"><input id="latest" placeholder="New version, e.g. 1.8.0"><input id="url" placeholder="Telegram bot link (https://t.me/...)"><textarea id="notes" placeholder="What is new"></textarea><button class="go save">Publish update</button></div></section>
+<p id="msg"></p>
+<nav><button data-t="stats" class="on">Stats</button><button data-t="ads">Ads</button><button data-t="update">Update</button></nav>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+firebase.initializeApp({apiKey:'AIzaSyDYHHkmSe9LgEyKrIvBk7fXY6O4BIYBBLM',authDomain:'n-multimedia.firebaseapp.com',projectId:'n-multimedia'});
+const $=i=>document.getElementById(i),db=firebase.firestore(),APPS={nmultimedia:'N Multimedia',smarttools:'SmartTools BD'},say=t=>$('msg').textContent=t;
+const FIELDS={ads:['smartlink','gap','banner','height'],update:['latest','url','notes']};let cur='nmultimedia';
+async function load(){const id=cur;say('Loading…');
+  document.querySelectorAll('#apps button').forEach(b=>b.className=b.dataset.id===id?'on':'');
+  try{
+    const days=[...Array(7)].map((_,i)=>new Date(Date.now()+216e5-(6-i)*864e5).toISOString().slice(0,10));
+    const [cfg,...st]=await Promise.all([db.doc('apps/'+id).get(),...days.map(d=>db.doc('stats/'+id+'_'+d).get())]);
+    if(id!==cur)return;
+    const c=cfg.data()||{},s=st.map(x=>x.data()||{}),sum=k=>s.reduce((a,x)=>a+(x[k]||0),0);
+    $('enabled').checked=!!c.enabled;[...FIELDS.ads,...FIELDS.update].forEach(k=>$(k).value=c[k]??(k==='gap'?30:''));
+    $('cards').innerHTML=[['Views today','opens'],['Users today','users'],['Ad opens today','ads']].map(([n,k])=>`<div class="card"><small>${n}</small><b>${s[6][k]||0}</b></div>`).join('')+[['New installs, 7 days','installs'],['Ad opens, 7 days','ads'],['Update taps, 7 days','updates']].map(([n,k])=>`<div class="card"><small>${n}</small><b>${sum(k)}</b></div>`).join('');
+    const max=Math.max(1,...s.map(x=>x.opens||0));
+    $('bars').innerHTML=s.map((x,i)=>`<div>${x.opens||0}<i style="height:${(x.opens||0)/max*90+2}px"></i>${days[i].slice(8)}</div>`).join('');
+    say('')
+  }catch(e){say('Could not load: '+e.code)}}
+$('apps').innerHTML=Object.entries(APPS).map(([i,n])=>`<button data-id="${i}">${n}</button>`).join('');
+$('apps').onclick=e=>{if(e.target.dataset.id){cur=e.target.dataset.id;load()}};
+document.querySelector('nav').onclick=e=>{const t=e.target.dataset.t;if(!t)return;['stats','ads','update'].forEach(x=>$(x).hidden=x!==t);document.querySelectorAll('nav button').forEach(b=>b.className=b.dataset.t===t?'on':'');if(t==='stats')load()};
+document.querySelectorAll('.save').forEach(btn=>btn.onclick=async()=>{
+  const sec=btn.closest('section').id,d={};FIELDS[sec].forEach(k=>d[k]=['gap','height'].includes(k)?Number($(k).value)||0:$(k).value.trim());
+  if(sec==='ads')d.enabled=$('enabled').checked;
+  const link=d.smartlink||d.url;if(link&&!link.startsWith('https://'))return say('The link must start with https://');
+  try{await db.doc('apps/'+cur).set(d,{merge:true});say('Saved ✅ '+APPS[cur])}catch(e){say('Not saved: '+e.code)}});
+$('login').onclick=()=>firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>say(e.code));
+firebase.auth().onAuthStateChanged(u=>{$('login').hidden=!!u;$('app').hidden=!u;if(u){$('who').textContent=u.email;load()}});
+</script></body></html>

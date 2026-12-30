@@ -18,7 +18,7 @@ nav{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-b
 <main id="app" hidden>
 <div class="chips" id="apps"></div>
 <button class="go" id="stlogin" hidden>SmartTools-এ Google দিয়ে লগইন</button>
-<p id="stnote" hidden><small>SmartTools: বিজ্ঞাপন এখান থেকে চালু/বন্ধ হয় (শুধু Smart Link)। Stats অ্যাপে এখনো যোগ হয়নি। আপডেট: Update ট্যাব থেকে Publish করুন।</small></p>
+<p id="stnote" hidden><small>SmartTools: বিজ্ঞাপন এখান থেকে চালু/বন্ধ হয় (শুধু Smart Link)। Stats আসবে নতুন অ্যাপ আপডেট ইনস্টল করা ইউজারদের থেকে। আপডেট: Update ট্যাব থেকে Publish করুন।</small></p>
 <section id="stats"><div class="grid" id="cards"></div><div class="card">Views, last 7 days<div class="bars" id="bars"></div></div></section>
 <section id="ads" hidden><div class="card"><label><input type="checkbox" id="enabled"> Ads on</label><input id="smartlink" placeholder="Smart Link (https://...)"><small>Seconds between ads</small><input id="gap" type="number" min="0"><textarea id="banner" placeholder="Banner code"></textarea><input id="height" type="number" placeholder="Banner height"><button class="go save">Save ads</button></div></section>
 <section id="update" hidden><div class="card"><input id="latest" placeholder="New version, e.g. 1.8.0"><input id="url" placeholder="Telegram bot link (https://t.me/...)"><textarea id="notes" placeholder="What is new"></textarea><button class="go save">Publish update</button></div></section>
@@ -34,23 +34,23 @@ const $=i=>document.getElementById(i),db=firebase.firestore(),APPS={nmultimedia:
 const FIELDS={ads:['smartlink','gap','banner','height'],update:['latest','url','notes']};let cur='nmultimedia',loaded='',tab='stats';
 const stApp=firebase.initializeApp({apiKey:'AIzaSyC_9RPwUToQcTDs3w3Ddv4PVLkqs3aunS0',authDomain:'smart-tools-4f0b5.firebaseapp.com',projectId:'smart-tools-4f0b5',appId:'1:712244366799:web:f7374a57f5a353117e56ba'},'st');
 const ADMIN='nrdreza2@gmail.com',stOk=()=>stApp.auth().currentUser?.email===ADMIN,dbFor=id=>id==='smarttools'?stApp.firestore():db;
-function view(){const s=cur==='smarttools';$('stlogin').hidden=!s||stOk();$('stnote').hidden=!s;['stats','ads','update'].forEach(x=>$(x).hidden=x!==tab||(s&&(x==='stats'||!stOk())));['gap','banner','height'].forEach(k=>$(k).hidden=s)}
+function view(){const s=cur==='smarttools';$('stlogin').hidden=!s||stOk();$('stnote').hidden=!s;['stats','ads','update'].forEach(x=>$(x).hidden=x!==tab||(s&&!stOk()));['gap','banner','height'].forEach(k=>$(k).hidden=s)}
 async function load(){const id=cur;loaded='';view();say('Loading…');
   document.querySelectorAll('#apps button').forEach(b=>b.className=b.dataset.id===id?'on':'');
   if(id==='smarttools'&&!stOk())return say('');
   try{
     const days=[...Array(7)].map((_,i)=>new Date(Date.now()+216e5-(6-i)*864e5).toISOString().slice(0,10));
-    const [cfg,...st]=await Promise.all([dbFor(id).doc('apps/'+id).get(),...(id==='smarttools'?[]:days.map(d=>db.doc('stats/'+id+'_'+d).get()))]);
+    let denied='';
+    const [cfg,st]=await Promise.all([dbFor(id).doc('apps/'+id).get(),Promise.all(days.map(d=>dbFor(id).doc('stats/'+id+'_'+d).get())).catch(e=>{denied=e.code;return days.map(()=>({data:()=>({})}))})]);
     if(id!==cur)return;
     loaded=id;
     const c=cfg.data()||{},s=st.map(x=>x.data()||{}),sum=k=>s.reduce((a,x)=>a+(x[k]||0),0);
     $('enabled').checked=!!c.enabled;
-    if(id==='smarttools'){[...FIELDS.ads,...FIELDS.update].forEach(k=>$(k).value=c[k]??'');return say('')}
-   [...FIELDS.ads,...FIELDS.update].forEach(k=>$(k).value=c[k]??(k==='gap'?30:''));
+    [...FIELDS.ads,...FIELDS.update].forEach(k=>$(k).value=c[k]??(k==='gap'&&id!=='smarttools'?30:''));
     $('cards').innerHTML=[['Views today','opens'],['Users today','users'],['Ad opens today','ads']].map(([n,k])=>`<div class="card"><small>${n}</small><b>${s[6][k]||0}</b></div>`).join('')+[['New installs, 7 days','installs'],['Ad opens, 7 days','ads'],['Update taps, 7 days','updates']].map(([n,k])=>`<div class="card"><small>${n}</small><b>${sum(k)}</b></div>`).join('');
     const max=Math.max(1,...s.map(x=>x.opens||0));
     $('bars').innerHTML=s.map((x,i)=>`<div>${x.opens||0}<i style="height:${(x.opens||0)/max*90+2}px"></i>${days[i].slice(8)}</div>`).join('');
-    say('')
+    say(denied?'Stats could not load: '+denied:'')
   }catch(e){say('Could not load: '+e.code)}}
 $('apps').innerHTML=Object.entries(APPS).map(([i,n])=>`<button data-id="${i}">${n}</button>`).join('');
 $('apps').onclick=e=>{if(e.target.dataset.id){cur=e.target.dataset.id;load()}};
